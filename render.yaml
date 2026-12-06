@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: noor-al-madinah-backend
+    env: node
+    plan: free
+    buildCommand: ""
+    startCommand: node server.js
+    envVars:
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: NODE_ENV
+        value: production
