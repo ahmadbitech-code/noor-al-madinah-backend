@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Admin — Noor Al Madinah Water Tanker Supply</title>
+<style>
+  :root{--navy:#0a2239;--navy-deep:#06182a;--gold:#c5a059;--gold-light:#e8cf9a;--bg:#f7f5f0;--line:#e2ddd2;--ink:#1d2b38;--green:#2e7d32;--red:#b3261e}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--navy-deep);color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  header b{font-size:1.15rem} header span{color:var(--gold-light);font-size:.88rem}
+  header a{color:var(--gold-light);font-weight:700;text-decoration:none}
+  main{max-width:1100px;margin:0 auto;padding:20px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+  .stat{border-top:3px solid var(--gold);padding:12px}
+  .stat b{display:block;font-size:1.7rem;color:var(--navy)} .stat span{font-size:.85rem;color:#5b6b7a;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input,select,button{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:8px}
+  input,select{background:#fff;flex:1;min-width:160px}
+  button{background:var(--navy);color:#fff;border-color:var(--navy);cursor:pointer;font-weight:700}
+  button.gold{background:var(--gold);border-color:var(--gold);color:var(--navy-deep)}
+  button.danger{background:#fff;color:var(--red);border-color:var(--red)}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{color:#5b6b7a;text-transform:uppercase;font-size:.75rem;letter-spacing:.05em}
+  .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:.78rem;font-weight:800;text-transform:capitalize}
+  .pending{background:#fdf0da;color:#7a4a08}.confirmed{background:#e7f4ec;color:#145c33}.out_for_delivery{background:#e3eefc;color:#0a4d8c}.delivered{background:#e7f4ec;color:#145c33}.cancelled{background:#fbe9e7;color:#b3261e}
+  .sample{font-size:.72rem;color:#7a4a08;font-weight:800}
+  .muted{color:#5b6b7a;font-size:.88rem} .err{color:var(--red);font-weight:700}
+  #login{max-width:420px;margin:60px auto}
+  .hidden{display:none}
+  @media(max-width:700px){table{font-size:.85rem} th:nth-child(3),td:nth-child(3){display:none}}
+</style>
+</head>
+<body>
+<header><div><b>🚚 Noor Al Madinah — Admin</b><br><span>Orders · 050-1615606 · Dubai · Sharjah · Ajman</span></div><div><a href="/">← View website</a> &nbsp; <a href="#" id="logout">Logout</a></div></header>
+<main>
+  <div id="login" class="card">
+    <h2 style="margin-top:0">Admin login</h2>
+    <p class="muted">Enter the admin password to see orders. Default password is <b>noor1234</b> — change it with the <code>ADMIN_PASSWORD</code> setting on the server.</p>
+    <div class="row"><input id="pw" type="password" placeholder="Admin password" autocomplete="current-password" /><button class="gold" id="login-btn">Login</button></div>
+    <p class="err" id="login-err" hidden>Wrong password — try again.</p>
+  </div>
+
+  <div id="panel" class="hidden">
+    <div class="card stats" id="stats"></div>
+    <div class="card">
+      <div class="row">
+        <input id="q" type="search" placeholder="Search name, phone, area, order no…" />
+        <select id="status-filter"><option value="">All statuses</option><option>pending</option><option>confirmed</option><option>out_for_delivery</option><option>delivered</option><option>cancelled</option></select>
+        <button id="refresh">Refresh</button>
+        <button class="gold" id="export">Export CSV</button>
+      </div>
+    </div>
+    <div class="card" style="overflow-x:auto">
+      <table><thead><tr><th>Order</th><th>Customer</th><th>Water</th><th>Area / When</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+      <p class="muted" id="count"></p>
+    </div>
+  </div>
+</main>
+<script>
+(function(){
+  var pw = sessionStorage.getItem('noor_admin_pw') || '';
+  var loginEl = document.getElementById('login'), panelEl = document.getElementById('panel');
+  function headers(){ return { 'Content-Type':'application/json', 'X-Admin-Password': pw }; }
+  async function api(path, opts){
+    var r = await fetch(path, Object.assign({ headers: headers() }, opts||{}));
+    var d = await r.json().catch(function(){ return {}; });
+    if(!r.ok) throw new Error(d.error || ('HTTP '+r.status));
+    return d;
+  }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  async function load(){
+    try{
+      var s = await api('/api/stats');
+      document.getElementById('stats').innerHTML =
+        '<div class="stat"><b>'+s.total+'</b><span>Total orders</span></div>'+
+        '<div class="stat"><b>'+s.byStatus.pending+'</b><span>Pending</span></div>'+
+        '<div class="stat"><b>'+s.byStatus.confirmed+'</b><span>Confirmed</span></div>'+
+        '<div class="stat"><b>'+s.byStatus.out_for_delivery+'</b><span>Out for delivery</span></div>'+
+        '<div class="stat"><b>'+s.byStatus.delivered+'</b><span>Delivered</span></div>'+
+        '<div class="stat"><b>'+s.byStatus.cancelled+'</b><span>Cancelled</span></div>';
+      var q = document.getElementById('q').value, st = document.getElementById('status-filter').value;
+      var params = new URLSearchParams(); if(q) params.set('q', q); if(st) params.set('status', st);
+      var d = await api('/api/orders?'+params.toString());
+      document.getElementById('count').textContent = d.count + ' order(s) — newest first. WhatsApp orders are also saved here automatically.';
+      document.getElementById('rows').innerHTML = d.orders.map(function(o){
+        return '<tr><td><b>'+esc(o.id)+'</b><br><span class="muted">'+esc(new Date(o.createdAt).toLocaleString())+'</span>'+(o.sample?' <span class="sample">SAMPLE</span>':'')+'</td>'+
+        '<td><b>'+esc(o.name)+'</b><br><a href="tel:'+esc(o.phone)+'">'+esc(o.phone)+'</a></td>'+
+        '<td>'+esc(o.waterType)+'<br><span class="muted">'+esc(o.size)+'</span></td>'+
+        '<td>'+esc(o.area)+'<br><span class="muted">'+esc(o.when)+'</span>'+(o.notes?'<br><span class="muted">“'+esc(o.notes)+'”</span>':'')+'</td>'+
+        '<td>'+esc(o.payment)+'</td>'+
+        '<td><span class="pill '+esc(o.status)+'">'+esc(o.status.replace(/_/g,' '))+'</span><br><select data-id="'+esc(o.id)+'" style="margin-top:6px;min-width:130px">'+
+          ['pending','confirmed','out_for_delivery','delivered','cancelled'].map(function(s){ return '<option'+(s===o.status?' selected':'')+'>'+s+'</option>'; }).join('')+'</select></td>'+
+        '<td><button class="danger" data-del="'+esc(o.id)+'">Delete</button></td></tr>';
+      }).join('') || '<tr><td colspan="7">No orders yet.</td></tr>';
+    }catch(e){ showLogin(); document.getElementById('login-err').hidden = false; document.getElementById('login-err').textContent = e.message; }
+  }
+  function showLogin(){ loginEl.classList.remove('hidden'); panelEl.classList.add('hidden'); }
+  function showPanel(){ loginEl.classList.add('hidden'); panelEl.classList.remove('hidden'); load(); }
+  document.getElementById('login-btn').onclick = async function(){
+    pw = document.getElementById('pw').value;
+    try{ await api('/api/admin/check'); sessionStorage.setItem('noor_admin_pw', pw); showPanel(); }
+    catch(e){ document.getElementById('login-err').hidden = false; }
+  };
+  document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key==='Enter') document.getElementById('login-btn').click(); });
+  document.getElementById('logout').onclick = function(e){ e.preventDefault(); sessionStorage.removeItem('noor_admin_pw'); pw=''; showLogin(); };
+  document.getElementById('refresh').onclick = load;
+  document.getElementById('q').addEventListener('input', load);
+  document.getElementById('status-filter').addEventListener('change', load);
+  document.getElementById('rows').addEventListener('change', async function(e){
+    var sel = e.target.closest('select[data-id]'); if(!sel) return;
+    try{ await api('/api/orders/'+encodeURIComponent(sel.dataset.id), { method:'PATCH', body: JSON.stringify({ status: sel.value }) }); load(); }
+    catch(err){ alert(err.message); load(); }
+  });
+  document.getElementById('rows').addEventListener('click', async function(e){
+    var btn = e.target.closest('button[data-del]'); if(!btn) return;
+    if(!confirm('Delete order '+btn.dataset.del+'?')) return;
+    try{ await api('/api/orders/'+encodeURIComponent(btn.dataset.del), { method:'DELETE' }); load(); }
+    catch(err){ alert(err.message); }
+  });
+  document.getElementById('export').onclick = async function(){
+    try{
+      var d = await api('/api/orders');
+      var csv = 'Order,Date,Name,Phone,Water,Size,Area,When,Payment,Status,Notes\n' + d.orders.map(function(o){
+        return [o.id,o.createdAt,o.name,o.phone,o.waterType,o.size,o.area,o.when,o.payment,o.status,(o.notes||'')].map(function(v){ return '"'+String(v||'').replace(/"/g,'""')+'"'; }).join(',');
+      }).join('\n');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'noor-orders.csv'; a.click();
+    }catch(e){ alert(e.message); }
+  };
+  if(pw){ api('/api/admin/check').then(showPanel).catch(showLogin); }
+  setInterval(function(){ if(!panelEl.classList.contains('hidden')) load(); }, 30000);
+})();
+</script>
+</body>
+</html>
